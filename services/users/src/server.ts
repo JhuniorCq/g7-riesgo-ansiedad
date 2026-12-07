@@ -23,7 +23,7 @@ const corsOrigins = (process.env.CORS_ORIGINS ?? "http://localhost:8082")
 app.use(cors({
   origin: corsOrigins,
   methods: "GET,POST,PATCH,OPTIONS",
-  allowedHeaders: ["Content-Type", "Authorization"],
+  allowedHeaders: ["Content-Type", "Authorization", "Ocp-Apim-Subscription-Key"],
   optionsSuccessStatus: 204,
 }));
 
