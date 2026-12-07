@@ -4,11 +4,17 @@ import {
   RiskEvaluation,
   RiskLevel,
   RiskRecommendation,
+  ShapExplanation,
 } from "../../domain/entities/RiskEvaluation.js";
-import { RiskEvaluationRepository } from "../../domain/repositories/RiskEvaluationRepository.js";
+import {
+  ConteoRiesgoPorNivel,
+  RiskEvaluationRepository,
+} from "../../domain/repositories/RiskEvaluationRepository.js";
 import { ResultSetHeader, RowDataPacket } from "mysql2";
+import { decodeLegacyRecommendation } from "./decodeLegacyRecommendation.js";
 
 interface RiskEvaluationRow extends RowDataPacket {
+  shap_explanation: ShapExplanation | string | null;
   id: number;
   user_id: number;
   risk_recommendation_id: number;
@@ -41,6 +47,11 @@ interface RiskEvaluationRow extends RowDataPacket {
   recommendation_description: string;
 }
 
+interface RiskLevelCountRow extends RowDataPacket {
+  risk_level: RiskLevel;
+  total: number;
+}
+
 export class MySqlRiskEvaluationRepository implements RiskEvaluationRepository {
   async save(riskEvaluation: RiskEvaluation): Promise<RiskEvaluation> {
     const recommendation = riskEvaluation.getRecommendations()[0];
@@ -69,10 +80,11 @@ export class MySqlRiskEvaluationRepository implements RiskEvaluationRepository {
           risk_level,
           explanation,
           ai_report,
+          shap_explanation,
           created_at
         ) VALUES (
           ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
-          ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
+          ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
         )
       `,
       [
@@ -97,6 +109,9 @@ export class MySqlRiskEvaluationRepository implements RiskEvaluationRepository {
         riskEvaluation.getRiskLevel(),
         riskEvaluation.getExplanation(),
         JSON.stringify(riskEvaluation.getAiReport()),
+        riskEvaluation.getShapExplanation() === undefined
+          ? null
+          : JSON.stringify(riskEvaluation.getShapExplanation()),
         riskEvaluation.getCreatedAt(),
       ],
     );
@@ -135,6 +150,45 @@ export class MySqlRiskEvaluationRepository implements RiskEvaluationRepository {
     return rows.map((row) => this.toDomain(row));
   }
 
+  async countLatestByUserIds(userIds: number[]): Promise<ConteoRiesgoPorNivel> {
+    const conteos: ConteoRiesgoPorNivel = { BAJO: 0, MEDIO: 0, ALTO: 0 };
+
+    if (userIds.length === 0) {
+      return conteos;
+    }
+
+    const marcadores = userIds.map(() => "?").join(", ");
+
+    // Se toma la evaluacion de id mas alto por usuario: es la mas reciente
+    // insertada. La lista de ids se parametriza, nunca se concatena.
+    // La consulta devuelve solo el conteo por nivel de riesgo: nunca
+    // identificadores ni probabilidades, para no exponer riesgo individual.
+    const [rows] = await pool.execute<RiskLevelCountRow[]>(
+      `
+        SELECT
+          e.risk_level AS risk_level,
+          COUNT(*) AS total
+        FROM risk_evaluations e
+        WHERE e.id IN (
+          SELECT MAX(inner_e.id)
+          FROM risk_evaluations inner_e
+          WHERE inner_e.user_id IN (${marcadores})
+          GROUP BY inner_e.user_id
+        )
+        GROUP BY e.risk_level
+      `,
+      userIds,
+    );
+
+    for (const row of rows) {
+      if (row.risk_level === "BAJO" || row.risk_level === "MEDIO" || row.risk_level === "ALTO") {
+        conteos[row.risk_level] = Number(row.total);
+      }
+    }
+
+    return conteos;
+  }
+
   private selectQuery(): string {
     return `
       SELECT
@@ -154,13 +208,20 @@ export class MySqlRiskEvaluationRepository implements RiskEvaluationRepository {
       id: row.recommendation_id,
       category: row.recommendation_category,
       title: row.recommendation_title,
-      description: row.recommendation_description,
+      description: decodeLegacyRecommendation(row.recommendation_description),
     };
 
     const aiReport =
       typeof row.ai_report === "string"
         ? (JSON.parse(row.ai_report) as AIReport)
         : row.ai_report;
+
+    const shapExplanation =
+      row.shap_explanation === null || row.shap_explanation === undefined
+        ? undefined
+        : typeof row.shap_explanation === "string"
+          ? (JSON.parse(row.shap_explanation) as ShapExplanation)
+          : row.shap_explanation;
 
     return new RiskEvaluation({
       id: row.id,
@@ -185,6 +246,7 @@ export class MySqlRiskEvaluationRepository implements RiskEvaluationRepository {
       explanation: row.explanation,
       recommendations: [recommendation],
       aiReport,
+      shapExplanation,
       createdAt: row.created_at,
     });
   }

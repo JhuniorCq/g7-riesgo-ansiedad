@@ -7,6 +7,7 @@ import { MySqlRiskRecommendationRepository } from "./infrastructure/repositories
 import { JwtTokenService } from "./infrastructure/services/JwtTokenService.js";
 import { CreateRiskEvaluation } from "./application/useCases/CreateRiskEvaluation.js";
 import { GetRiskEvaluationHistory } from "./application/useCases/GetRiskEvaluationHistory.js";
+import { GetRiskEvaluationCounts } from "./application/useCases/GetRiskEvaluationCounts.js";
 import { RiskEvaluationController } from "./presentation/controllers/RiskEvaluationController.js";
 import { createAuthMiddleware } from "./presentation/middlewares/authMiddleware.js";
 import { createRiskEvaluationRouter } from "./presentation/routes/riskEvaluationRoutes.js";
@@ -16,6 +17,20 @@ import { pool } from "./config/database.js";
 import { httpLoggingMiddleware } from "./presentation/middlewares/httpLogginMiddleware.js";
 
 const app = express();
+
+const corsOrigins = new Set((process.env.CORS_ORIGINS ?? "http://localhost:8082")
+  .split(",").map((origin) => origin.trim()).filter(Boolean));
+app.use((req, res, next) => {
+  const origin = req.headers.origin;
+  if (origin && corsOrigins.has(origin)) {
+    res.setHeader("Access-Control-Allow-Origin", origin);
+    res.setHeader("Vary", "Origin");
+    res.setHeader("Access-Control-Allow-Methods", "GET,POST,PATCH,PUT,DELETE,OPTIONS");
+    res.setHeader("Access-Control-Allow-Headers", "Content-Type,Authorization");
+  }
+  if (req.method === "OPTIONS") { res.sendStatus(204); return; }
+  next();
+});
 
 app.use(httpLoggingMiddleware);
 app.use(express.json());
@@ -36,9 +51,14 @@ const getRiskEvaluationHistory = new GetRiskEvaluationHistory(
   riskEvaluationRepository,
 );
 
+const getRiskEvaluationCounts = new GetRiskEvaluationCounts(
+  riskEvaluationRepository,
+);
+
 const riskEvaluationController = new RiskEvaluationController(
   createRiskEvaluation,
   getRiskEvaluationHistory,
+  getRiskEvaluationCounts,
 );
 
 const authMiddleware = createAuthMiddleware(tokenService);
