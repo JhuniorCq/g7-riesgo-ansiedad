@@ -126,7 +126,8 @@ paths:
               schema:
                 type: object
                 additionalProperties: { type: integer, minimum: 0 }
-        "400": { description: Lista ausente, vacía o con más de 500 identificadores }
+        "400":
+          description: "Lista ausente, vacía o con más de 500 identificadores"
         "401": { description: Token ausente o inválido }
         "403": { description: Rol sin permisos }
         "500": { description: Error interno }
