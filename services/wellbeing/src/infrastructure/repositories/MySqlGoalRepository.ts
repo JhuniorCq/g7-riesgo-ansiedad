@@ -109,35 +109,75 @@ export class MySqlGoalRepository implements GoalRepository {
     return goals[0] ?? null;
   }
 
-  async addAction(goalId: number, action: Action): Promise<Action> {
+  async addAction(
+    goalId: number,
+    action: Action,
+    goalStatus: GoalStatus,
+  ): Promise<Action> {
     const connection = await pool.getConnection();
 
     try {
+      await connection.beginTransaction();
+
       await this.insertAction(connection, goalId, action);
+      await this.updateGoalStatus(connection, goalId, goalStatus);
+
+      await connection.commit();
 
       return action;
+    } catch (error) {
+      await connection.rollback();
+
+      throw error;
     } finally {
       connection.release();
     }
   }
 
-  async addCompletion(actionId: number, completedOn: string): Promise<void> {
+  async addCompletion(
+    goalId: number,
+    actionId: number,
+    completedOn: string,
+    goalStatus: GoalStatus,
+  ): Promise<void> {
+    const connection = await pool.getConnection();
+
     try {
-      await pool.execute(
+      await connection.beginTransaction();
+
+      await connection.execute(
         `
           INSERT INTO wellbeing_action_completions (action_id, completed_on)
           VALUES (?, ?)
         `,
         [actionId, completedOn],
       );
+      await this.updateGoalStatus(connection, goalId, goalStatus);
+
+      await connection.commit();
     } catch (error) {
+      await connection.rollback();
+
       // UNIQUE (action_id, completed_on): cubre solicitudes simultáneas duplicadas
       if ((error as { code?: string }).code === "ER_DUP_ENTRY") {
         throw new ActionAlreadyCompletedError();
       }
 
       throw error;
+    } finally {
+      connection.release();
     }
+  }
+
+  private async updateGoalStatus(
+    connection: PoolConnection,
+    goalId: number,
+    status: GoalStatus,
+  ): Promise<void> {
+    await connection.execute(
+      "UPDATE wellbeing_goals SET status = ? WHERE id = ?",
+      [status, goalId],
+    );
   }
 
   private async insertAction(

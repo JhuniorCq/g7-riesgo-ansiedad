@@ -85,6 +85,23 @@ export class Goal {
     this.actions.push(action);
   }
 
+  // Actualiza el estado según el cumplimiento de sus acciones:
+  // - COMPLETADO: tiene acciones y todas tienen fin definido y están cumplidas.
+  //   Las acciones sin fecha de fin (en curso) impiden completarlo.
+  // - ACTIVO: en cualquier otro caso (por ejemplo, al agregar una acción pendiente).
+  // - CANCELADO: nunca cambia automáticamente.
+  syncStatus(today: string): void {
+    if (this.status === "CANCELADO") {
+      return;
+    }
+
+    const allCompleted =
+      this.actions.length > 0 &&
+      this.actions.every((action) => action.isFullyCompleted(today));
+
+    this.status = allCompleted ? "COMPLETADO" : "ACTIVO";
+  }
+
   // RF-14: progreso del objetivo = cumplimientos realizados / esperados de todas sus acciones
   getProgress(today: string): Progress {
     let completed = 0;

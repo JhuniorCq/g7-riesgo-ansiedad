@@ -91,6 +91,22 @@ export class Action {
     return [...this.completedDates];
   }
 
+  // UNA_VEZ siempre tiene un final; DIARIA y SEMANAL solo si tienen endDate
+  hasDefinedEnd(): boolean {
+    return this.frequency === "UNA_VEZ" || this.endDate !== null;
+  }
+
+  // Una acción con fin definido está cumplida cuando alcanzó todos los cumplimientos esperados
+  isFullyCompleted(today: string): boolean {
+    if (!this.hasDefinedEnd()) {
+      return false;
+    }
+
+    const { completed, expected } = this.getProgress(today);
+
+    return expected > 0 && completed === expected;
+  }
+
   // RF-14: registra un cumplimiento. "today" es la fecha local del estudiante.
   registerCompletion(date: string, today: string): void {
     if (!isValidIsoDate(date)) {

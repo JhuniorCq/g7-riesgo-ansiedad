@@ -39,9 +39,15 @@ export class AddActionToGoal {
       completedDates: [],
     });
 
-    await this.goalRepository.addAction(input.goalId, action);
-
+    // Al agregar una acción pendiente, un objetivo COMPLETADO vuelve a ACTIVO
     goal.addAction(action);
+    goal.syncStatus(this.clock.today());
+
+    await this.goalRepository.addAction(
+      input.goalId,
+      action,
+      goal.getStatus(),
+    );
 
     return goal;
   }

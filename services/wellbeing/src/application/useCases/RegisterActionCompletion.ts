@@ -43,7 +43,15 @@ export class RegisterActionCompletion {
     // El dominio valida el rango de fechas y los duplicados
     action.registerCompletion(completedOn, today);
 
-    await this.goalRepository.addCompletion(input.actionId, completedOn);
+    // Si con este cumplimiento todas las acciones quedan completas, el objetivo pasa a COMPLETADO
+    goal.syncStatus(today);
+
+    await this.goalRepository.addCompletion(
+      input.goalId,
+      input.actionId,
+      completedOn,
+      goal.getStatus(),
+    );
 
     return goal;
   }
