@@ -207,6 +207,34 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/MessageError"
+  /users/by-code/{code}:
+    get:
+      tags: [Users]
+      summary: Resolver código de estudiante a ID
+      description: Solo personal UNAYOE y administradores. Devuelve únicamente el ID y el código.
+      operationId: getUserByCode
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: code
+          in: path
+          required: true
+          schema: { type: string, minLength: 1 }
+      responses:
+        "200":
+          description: Identificador y código del estudiante
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id, code]
+                properties:
+                  id: { type: integer, format: int64 }
+                  code: { type: string }
+        "400": { description: Código vacío }
+        "401": { description: Token ausente o inválido }
+        "403": { description: Rol sin permisos }
+        "404": { description: Usuario no encontrado }
     patch:
       tags:
         - Users

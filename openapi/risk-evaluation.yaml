@@ -5,7 +5,7 @@ info:
   description: API del microservicio de evaluación de riesgo de ansiedad.
 servers:
   - url: https://g7-riesgo-ansiedad-risk-evaluations.onrender.com
-    description: Servicio de evaluación de riesgo desplegado en Azure
+    description: Servicio de evaluación de riesgo desplegado en Render
 tags:
   - name: Risk Evaluations
     description: Evaluación del riesgo de ansiedad
@@ -98,6 +98,38 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/MessageError"
+  /risk-evaluations/summary/counts:
+    post:
+      tags: [Risk Evaluations]
+      summary: Consultar conteos agregados por nivel de riesgo
+      description: Solo personal UNAYOE y administradores. Los identificadores se envían en el cuerpo y no en la URL.
+      operationId: getRiskEvaluationCounts
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                userIds:
+                  type: array
+                  minItems: 1
+                  maxItems: 500
+                  items: { type: integer, format: int64 }
+      responses:
+        "200":
+          description: Conteos agregados por nivel de riesgo
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: { type: integer, minimum: 0 }
+        "400": { description: Lista ausente, vacía o con más de 500 identificadores }
+        "401": { description: Token ausente o inválido }
+        "403": { description: Rol sin permisos }
+        "500": { description: Error interno }
   /health:
     get:
       tags:

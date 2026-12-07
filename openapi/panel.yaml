@@ -1,0 +1,92 @@
+openapi: 3.0.3
+info:
+  title: Panel Service API
+  version: 1.0.0
+  description: API del panel institucional. Todas las rutas excepto health requieren JWT institucional.
+servers:
+  - url: https://g7-panel-service.onrender.com
+    description: Servicio desplegado en Render
+paths:
+  /api/panel/health:
+    get:
+      summary: Estado del servicio y base de datos
+      responses:
+        '200': { description: Servicio disponible }
+        '503': { description: Base de datos no disponible }
+  /api/panel/atencion:
+    post:
+      summary: Registrar atención institucional
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [estudiante_codigo, modalidad, tipo]
+              properties:
+                estudiante_codigo: { type: string, maxLength: 50 }
+                modalidad: { type: string }
+                tipo: { type: string }
+                fecha_atencion: { type: string, format: date-time, nullable: true }
+                indicadores:
+                  type: object
+                  properties:
+                    phq9: { type: number, minimum: 0, maximum: 27 }
+                    gad7: { type: number, minimum: 0, maximum: 21 }
+                    online_stress: { type: number, minimum: 1, maximum: 10 }
+                    financial_stress: { type: number, minimum: 1, maximum: 10 }
+                    exercise_freq: { type: number, minimum: 0, maximum: 7 }
+                    social_activity: { type: number, minimum: 0, maximum: 10 }
+                    sleep_hours: { type: number, minimum: 3, maximum: 10 }
+                notas: { type: string, maxLength: 2000 }
+                seguimiento_requerido: { type: boolean, default: false }
+      responses:
+        '201': { description: Atención registrada }
+        '400': { description: Datos inválidos }
+        '401': { description: No autenticado }
+        '403': { description: Rol sin autorización }
+  /api/panel/estadisticas:
+    get:
+      summary: Consultar estadísticas agregadas y anonimizadas
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: periodo, in: query, description: Periodo YYYY-MM, schema: { type: string, pattern: '^\\d{4}-(0[1-9]|1[0-2])$' } }
+      responses:
+        '200': { description: Estadísticas del periodo }
+        '400': { description: Periodo inválido }
+        '401': { description: No autenticado }
+        '403': { description: Rol sin autorización }
+  /api/panel/informe:
+    get:
+      summary: Descargar informe CSV
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: periodo, in: query, description: Periodo YYYY-MM, schema: { type: string, pattern: '^\\d{4}-(0[1-9]|1[0-2])$' } }
+      responses:
+        '200':
+          description: Informe CSV
+          content:
+            text/csv:
+              schema: { type: string, format: binary }
+        '400': { description: Periodo inválido }
+        '401': { description: No autenticado }
+        '403': { description: Rol sin autorización }
+  /api/panel/atenciones:
+    get:
+      summary: Listar atenciones con filtros y paginación
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: limite, in: query, schema: { type: integer, default: 50, maximum: 200 } }
+        - { name: offset, in: query, schema: { type: integer, default: 0, minimum: 0 } }
+        - { name: tipo, in: query, schema: { type: string } }
+        - { name: modalidad, in: query, schema: { type: string } }
+        - { name: periodo, in: query, schema: { type: string, pattern: '^\\d{4}-(0[1-9]|1[0-2])$' } }
+      responses:
+        '200': { description: Atenciones y total de resultados }
+        '400': { description: Parámetros inválidos }
+        '401': { description: No autenticado }
+        '403': { description: Rol sin autorización }
+components:
+  securitySchemes:
+    bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }

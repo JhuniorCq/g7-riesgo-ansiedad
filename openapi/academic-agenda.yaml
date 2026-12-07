@@ -1,0 +1,109 @@
+openapi: 3.0.3
+info:
+  title: Academic Agenda Service API
+  version: 1.0.0
+  description: Contrato del servicio de agenda académica.
+servers:
+  - url: https://g7-academic-agenda.onrender.com
+    description: Servicio desplegado en Render
+paths:
+  /health:
+    get:
+      summary: Estado del servicio, base de datos y predictor
+      responses:
+        '200': { description: Servicio disponible }
+        '503': { description: Base de datos no disponible }
+  /actividades:
+    post:
+      summary: Crear actividad del usuario autenticado
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ActivityInput' }
+      responses:
+        '201': { description: Actividad creada }
+        '400': { description: Datos inválidos }
+        '401': { description: Token ausente o inválido }
+        '503': { description: Base de datos no disponible }
+    get:
+      summary: Listar actividades del usuario autenticado
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200': { description: Lista de actividades }
+        '401': { description: Token ausente o inválido }
+        '503': { description: Base de datos no disponible }
+  /actividades/{activity_id}:
+    parameters:
+      - { name: activity_id, in: path, required: true, schema: { type: integer } }
+    get:
+      summary: Consultar actividad propia
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200': { description: Actividad }
+        '401': { description: No autenticado }
+        '404': { description: Actividad no encontrada }
+    patch:
+      summary: Actualizar actividad propia
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ActivityInput' }
+      responses:
+        '200': { description: Actividad actualizada }
+        '400': { description: Datos inválidos }
+        '401': { description: No autenticado }
+        '404': { description: Actividad no encontrada }
+    delete:
+      summary: Eliminar actividad propia
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200': { description: Actividad eliminada }
+        '401': { description: No autenticado }
+        '404': { description: Actividad no encontrada }
+  /clasificacion/semanal:
+    post:
+      summary: Clasificar carga académica semanal
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, additionalProperties: true }
+      responses:
+        '200': { description: Clasificación calculada }
+        '400': { description: Datos inválidos }
+        '401': { description: No autenticado }
+        '503': { description: Predictor no disponible }
+  /alertas/preventivas:
+    post:
+      summary: Obtener alertas preventivas semanales
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, additionalProperties: true }
+      responses:
+        '200': { description: Alertas calculadas }
+        '400': { description: Datos inválidos }
+        '401': { description: No autenticado }
+        '503': { description: Predictor no disponible }
+components:
+  securitySchemes:
+    bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }
+  schemas:
+    ActivityInput:
+      type: object
+      properties:
+        title: { type: string }
+        course: { type: string }
+        activity_type: { type: string }
+        activity_date: { type: string, format: date-time }
+        estimated_hours: { type: number }
+        priority: { type: string }
+        description: { type: string }
+        completed: { type: boolean }

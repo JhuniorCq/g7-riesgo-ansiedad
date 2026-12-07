@@ -1,0 +1,154 @@
+openapi: 3.0.3
+info:
+  title: Citas Service API
+  version: 1.0.0
+  description: Contrato de horarios, citas y recordatorios.
+servers:
+  - url: https://g7-riesgo-ansiedad-citas.onrender.com
+    description: Servicio desplegado en Render
+paths:
+  /health:
+    get:
+      summary: Estado del servicio, base de datos y modelo de inasistencia
+      responses:
+        '200': { description: Servicio disponible }
+        '503': { description: Base de datos no disponible }
+  /slots:
+    get:
+      summary: Listar horarios libres
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: from, in: query, schema: { type: string, format: date-time } }
+        - { name: to, in: query, schema: { type: string, format: date-time } }
+        - { name: staffUserId, in: query, schema: { type: integer, minimum: 1 } }
+      responses:
+        '200': { description: Horarios disponibles }
+        '400': { description: Parámetros inválidos }
+        '401': { description: No autenticado }
+    post:
+      summary: Publicar horarios (personal UNAYOE o administrador)
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [startAts]
+              properties:
+                startAts: { type: array, items: { type: string, format: date-time } }
+                staffUserId: { type: integer, minimum: 1 }
+      responses:
+        '201': { description: Horarios publicados }
+        '400': { description: Datos inválidos }
+        '401': { description: No autenticado }
+        '403': { description: Sin permisos }
+  /appointments:
+    post:
+      summary: Solicitar cita (estudiante)
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [slotId]
+              properties:
+                slotId: { type: integer, minimum: 1 }
+                priority: { type: string }
+                reason: { type: string }
+      responses:
+        '201': { description: Cita solicitada }
+        '400': { description: Datos inválidos }
+        '401': { description: No autenticado }
+        '409': { description: Conflicto con el horario o la cita }
+    get:
+      summary: Consultar agenda (personal UNAYOE o administrador)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: from, in: query, schema: { type: string, format: date-time } }
+        - { name: to, in: query, schema: { type: string, format: date-time } }
+        - { name: status, in: query, schema: { type: string } }
+      responses:
+        '200': { description: Citas de la agenda }
+        '401': { description: No autenticado }
+        '403': { description: Sin permisos }
+  /appointments/me:
+    get:
+      summary: Listar citas propias (estudiante)
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200': { description: Citas del estudiante }
+        '401': { description: No autenticado }
+  /appointments/me/reminders:
+    get:
+      summary: Consultar recordatorios propios (estudiante)
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200': { description: Recordatorios de citas }
+        '401': { description: No autenticado }
+  /appointments/{appointment_id}/cancel:
+    parameters:
+      - { name: appointment_id, in: path, required: true, schema: { type: integer } }
+    patch:
+      summary: Cancelar cita según rol y propiedad
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        content:
+          application/json:
+            schema: { type: object, properties: { reason: { type: string } } }
+      responses:
+        '200': { description: Cita cancelada }
+        '401': { description: No autenticado }
+        '403': { description: Sin permisos }
+        '404': { description: Cita no encontrada }
+        '409': { description: No se puede cancelar }
+  /appointments/{appointment_id}/reschedule:
+    parameters:
+      - { name: appointment_id, in: path, required: true, schema: { type: integer } }
+    patch:
+      summary: Reprogramar cita (estudiante)
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [slotId], properties: { slotId: { type: integer } } }
+      responses:
+        '200': { description: Cita reprogramada }
+        '400': { description: Datos inválidos }
+        '401': { description: No autenticado }
+        '404': { description: Cita u horario no encontrado }
+        '409': { description: Conflicto de horario }
+  /appointments/{appointment_id}/status:
+    parameters:
+      - { name: appointment_id, in: path, required: true, schema: { type: integer } }
+    patch:
+      summary: Cambiar estado de cita (personal UNAYOE o administrador)
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [status], properties: { status: { type: string } } }
+      responses:
+        '200': { description: Estado actualizado }
+        '400': { description: Estado inválido }
+        '401': { description: No autenticado }
+        '403': { description: Sin permisos }
+        '404': { description: Cita no encontrada }
+  /appointments/{appointment_id}/no-show-risk:
+    parameters:
+      - { name: appointment_id, in: path, required: true, schema: { type: integer } }
+    get:
+      summary: Estimar riesgo de inasistencia (personal UNAYOE o administrador)
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200': { description: Estimación de riesgo }
+        '401': { description: No autenticado }
+        '403': { description: Sin permisos }
+        '404': { description: Cita no encontrada }
+components:
+  securitySchemes:
+    bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }

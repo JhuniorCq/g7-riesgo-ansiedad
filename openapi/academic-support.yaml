@@ -1,0 +1,140 @@
+openapi: 3.0.3
+info:
+  title: Academic Support Service API
+  version: 1.0.0
+  description: Recursos, recomendaciones, preferencias e inscripciones a talleres.
+servers:
+  - url: https://g7-academic-support.onrender.com
+    description: Servicio desplegado en Render
+paths:
+  /health:
+    get:
+      summary: Estado del servicio y base de datos
+      responses:
+        '200': { description: Servicio disponible }
+        '503': { description: Base de datos no disponible }
+  /resources:
+    get:
+      summary: Listar recursos
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: category, in: query, schema: { type: string } }
+        - { name: type, in: query, schema: { type: string } }
+      responses:
+        '200': { description: Recursos disponibles }
+        '401': { description: No autenticado }
+    post:
+      summary: Crear recurso
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, additionalProperties: true }
+      responses:
+        '201': { description: Recurso creado }
+        '400': { description: Datos inválidos }
+        '401': { description: No autenticado }
+        '403': { description: Sin permisos }
+  /resources/{resource_id}:
+    parameters:
+      - { name: resource_id, in: path, required: true, schema: { type: integer } }
+    get:
+      summary: Obtener recurso
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200': { description: Recurso }
+        '401': { description: No autenticado }
+        '404': { description: Recurso no encontrado }
+    patch:
+      summary: Actualizar recurso
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, additionalProperties: true }
+      responses:
+        '200': { description: Recurso actualizado }
+        '400': { description: Datos inválidos }
+        '401': { description: No autenticado }
+        '403': { description: Sin permisos }
+        '404': { description: Recurso no encontrado }
+    delete:
+      summary: Retirar recurso
+      security: [{ bearerAuth: [] }]
+      responses:
+        '204': { description: Recurso retirado }
+        '401': { description: No autenticado }
+        '403': { description: Sin permisos }
+        '404': { description: Recurso no encontrado }
+  /students/me/preferences:
+    get:
+      summary: Consultar preferencias propias (estudiante)
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200': { description: Preferencias guardadas }
+        '401': { description: No autenticado }
+    put:
+      summary: Guardar preferencias propias (estudiante)
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, additionalProperties: true }
+      responses:
+        '200': { description: Preferencias guardadas }
+        '400': { description: Datos inválidos }
+        '401': { description: No autenticado }
+  /recommendations:
+    get:
+      summary: Obtener recomendaciones personalizadas (estudiante)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: limit, in: query, schema: { type: integer, default: 10 } }
+      responses:
+        '200': { description: Recursos recomendados }
+        '400': { description: Límite inválido }
+        '401': { description: No autenticado }
+  /interactions:
+    post:
+      summary: Registrar interacción del estudiante con un recurso
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, additionalProperties: true }
+      responses:
+        '201': { description: Interacción registrada }
+        '400': { description: Datos inválidos }
+        '401': { description: No autenticado }
+  /workshops/{resource_id}/enroll:
+    parameters:
+      - { name: resource_id, in: path, required: true, schema: { type: integer } }
+    post:
+      summary: Inscribirse a un taller (estudiante)
+      security: [{ bearerAuth: [] }]
+      responses:
+        '201': { description: Inscripción creada }
+        '401': { description: No autenticado }
+        '404': { description: Taller no encontrado }
+        '409': { description: Conflicto con inscripción }
+    delete:
+      summary: Cancelar inscripción propia
+      security: [{ bearerAuth: [] }]
+      responses:
+        '204': { description: Inscripción cancelada }
+        '401': { description: No autenticado }
+        '404': { description: Inscripción no encontrada }
+  /students/me/enrollments:
+    get:
+      summary: Listar inscripciones propias (estudiante)
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200': { description: Objeto con la lista items }
+        '401': { description: No autenticado }
+components:
+  securitySchemes:
+    bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }
