@@ -4,7 +4,11 @@ import {
   AiPredictionResult,
 } from "../../application/clients/AiPredictionClient.js";
 import { AI_PREDICTION_URL } from "../../config/config.js";
-import { AIReport, RiskLevel, ShapExplanation } from "../../domain/entities/RiskEvaluation.js";
+import {
+  AIReport,
+  RiskLevel,
+  ShapExplanation,
+} from "../../domain/entities/RiskEvaluation.js";
 
 interface PythonAIReport {
   resumen: string;
@@ -41,6 +45,7 @@ export class HttpAiPredictionClient implements AiPredictionClient {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
+        "Ocp-Apim-Subscription-Key": "91135341ad43412eacc3563ff25b3f37",
       },
       body: JSON.stringify({
         phq9_score: input.phq9Score,
