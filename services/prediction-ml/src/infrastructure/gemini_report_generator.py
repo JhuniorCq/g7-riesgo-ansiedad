@@ -101,7 +101,10 @@ class GeminiReportGenerator(ReportGenerator):
                     logger.warning(
                         'Gemini request failed: attempt=%d error_type=%s http_status=%s',
                         attempt + 1, type(exc).__name__, status_code)
-                    transient = timeout or getattr(exc, 'code', None) in (408, 429, 500, 502, 503, 504)
+                    # A 504 means the upstream gateway exhausted its wait.
+                    # Retrying it here can keep a synchronous Gunicorn worker busy
+                    # long enough for Gunicorn to kill the request before fallback.
+                    transient = timeout or getattr(exc, 'code', None) in (408, 429, 500, 502, 503)
                     if not transient or attempt == 1:
                         break
                     self._sleep(0.25)
