@@ -1,7 +1,6 @@
 """Optional modern Gemini adapter. No calls or clients at import time."""
 import copy
 import json
-import logging
 import os
 import time
 
@@ -24,7 +23,6 @@ def _unique_object(pairs):
 # remains the strict contract enforced by validate_report.
 GEMINI_SCHEMA = copy.deepcopy(REPORT_SCHEMA)
 GEMINI_SCHEMA.pop('additionalProperties', None)
-logger = logging.getLogger(__name__)
 
 
 def build_prompt(indicators, probability, risk_level):
@@ -64,12 +62,6 @@ class GeminiReportGenerator(ReportGenerator):
 
     def generate(self, indicators, probability, risk_level):
         if not self._api_key.strip() or not self._model.strip():
-            missing = []
-            if not self._api_key.strip():
-                missing.append('GEMINI_API_KEY')
-            if not self._model.strip():
-                missing.append('GEMINI_MODEL')
-            logger.warning('Gemini fallback: missing configuration (%s)', ', '.join(missing))
             return self._fallback.generate(indicators, probability, risk_level)
         client = None
         try:
@@ -87,30 +79,19 @@ class GeminiReportGenerator(ReportGenerator):
                     report['resumen'] += ' Orientación generada por Gemini; no constituye un diagnóstico clínico.'
                     return report
                 except Exception as exc:
-                    # Keep diagnostics useful without exposing exception text, prompts,
-                    # keys, or generated content.
                     timeout = isinstance(exc, TimeoutError)
                     try:
                         import httpx
                         timeout = timeout or isinstance(exc, httpx.TimeoutException)
                     except ImportError:
                         pass
-                    status_code = getattr(exc, 'code', None)
-                    if not isinstance(status_code, (int, str)):
-                        status_code = None
-                    logger.warning(
-                        'Gemini request failed: attempt=%d error_type=%s http_status=%s',
-                        attempt + 1, type(exc).__name__, status_code)
-                    # A 504 means the upstream gateway exhausted its wait.
-                    # Retrying it here can keep a synchronous Gunicorn worker busy
-                    # long enough for Gunicorn to kill the request before fallback.
-                    transient = timeout or getattr(exc, 'code', None) in (408, 429, 500, 502, 503)
+                    # Never log exception text, prompts, keys or generated content.
+                    transient = timeout or getattr(exc, 'code', None) in (408, 429, 500, 502, 503, 504)
                     if not transient or attempt == 1:
                         break
                     self._sleep(0.25)
-        except Exception as exc:
-            # Do not include exception text; it may contain provider request details.
-            logger.warning('Gemini client initialization failed: error_type=%s', type(exc).__name__)
+        except Exception:
+            pass  # Missing SDK/configuration also uses a complete, safe fallback.
         finally:
             if client is not None:
                 try:

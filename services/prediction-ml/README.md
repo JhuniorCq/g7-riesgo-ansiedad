@@ -53,9 +53,9 @@ El esquema enviado a Gemini es \`GEMINI_SCHEMA\`: una \`deepcopy\` de
 Timeout HTTP del SDK: 15000 ms; reintentos internos deshabilitados.
 Máximo dos intentos del adaptador, con pausa de 0.25 s únicamente ante timeout
 o HTTP 408/429/500/502/503/504. No reintenta JSON inválido ni errores permanentes.
+
 El presupuesto típico máximo de espera de red es aproximadamente 10.25 s,
 además del tiempo de transporte/SDK; no es un plazo global de la petición Flask.
-
 Sin clave/modelo/SDK, ante bloqueo, respuesta inválida o fallo del proveedor,
 se responde 200 con la predicción real y un reporte determinista completo.
 Su resumen contiene `Reporte determinista de respaldo`, no atribuye fortalezas
