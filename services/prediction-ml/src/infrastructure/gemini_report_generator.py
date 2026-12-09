@@ -1,11 +1,14 @@
 """Optional modern Gemini adapter. No calls or clients at import time."""
 import copy
 import json
+import logging
 import os
 import time
 
 from src.domain.report import ReportGenerator, REPORT_SCHEMA, validate_report
 from src.infrastructure.fallback_report_generator import FallbackReportGenerator
+
+logger = logging.getLogger(__name__)
 
 
 def _unique_object(pairs):
@@ -58,10 +61,14 @@ class GeminiReportGenerator(ReportGenerator):
         from google.genai import types
         # Milliseconds; disable SDK retries so our two-attempt policy is authoritative.
         return genai.Client(api_key=api_key, http_options=types.HttpOptions(
-            timeout=15000, retry_options=types.HttpRetryOptions(attempts=1)))
+            timeout=60000, retry_options=types.HttpRetryOptions(attempts=1)))
 
     def generate(self, indicators, probability, risk_level):
         if not self._api_key.strip() or not self._model.strip():
+            logger.warning(
+                'Gemini disabled by configuration (api_key_present=%s, model_present=%s)',
+                bool(self._api_key.strip()), bool(self._model.strip()),
+            )
             return self._fallback.generate(indicators, probability, risk_level)
         client = None
         try:
@@ -73,12 +80,40 @@ class GeminiReportGenerator(ReportGenerator):
                         contents=build_prompt(indicators, probability, risk_level),
                         config={'response_mime_type': 'application/json',
                                 'response_schema': GEMINI_SCHEMA,
-                                'temperature': 0.2, 'max_output_tokens': 2048},
+                                'temperature': 0.2, 'max_output_tokens': 4096},
                     )
+                    response_text = response.text
+                    if not isinstance(response_text, str) or not response_text.strip():
+                        candidates = getattr(response, 'candidates', None) or []
+                        finish_reasons = [
+                            str(getattr(candidate, 'finish_reason', 'unknown'))
+                            for candidate in candidates
+                        ]
+                        feedback = getattr(response, 'prompt_feedback', None)
+                        block_reason = getattr(feedback, 'block_reason', None)
+                        logger.warning(
+                            'Gemini returned no text (finish_reasons=%s, block_reason=%s)',
+                            finish_reasons or 'none',
+                            str(block_reason) if block_reason is not None else 'none',
+                        )
                     report = validate_report(json.loads(response.text, object_pairs_hook=_unique_object))
                     report['resumen'] += ' Orientación generada por Gemini; no constituye un diagnóstico clínico.'
                     return report
                 except Exception as exc:
+                    if isinstance(exc, json.JSONDecodeError):
+                        candidates = getattr(locals().get('response'), 'candidates', None) or []
+                        finish_reasons = [
+                            str(getattr(candidate, 'finish_reason', 'unknown'))
+                            for candidate in candidates
+                        ]
+                        response_text = locals().get('response_text')
+                        logger.warning(
+                            'Gemini response was not valid JSON (type=%s, line=%s, column=%s, '
+                            'text_length=%s, finish_reasons=%s)',
+                            type(exc).__name__, exc.lineno, exc.colno,
+                            len(response_text) if isinstance(response_text, str) else 'unknown',
+                            finish_reasons or 'none',
+                        )
                     timeout = isinstance(exc, TimeoutError)
                     try:
                         import httpx
@@ -87,11 +122,22 @@ class GeminiReportGenerator(ReportGenerator):
                         pass
                     # Never log exception text, prompts, keys or generated content.
                     transient = timeout or getattr(exc, 'code', None) in (408, 429, 500, 502, 503, 504)
+                    # Keep diagnostics useful without exposing provider messages,
+                    # which can contain request details or user supplied data.
+                    status = getattr(exc, 'code', None)
+                    if status is None:
+                        status = getattr(getattr(exc, 'response', None), 'status_code', None)
+                    logger.warning(
+                        'Gemini generate_content failed (type=%s, status=%s, retry=%s)',
+                        type(exc).__name__, status if status is not None else 'unknown',
+                        bool(transient and attempt == 0),
+                    )
                     if not transient or attempt == 1:
                         break
                     self._sleep(0.25)
-        except Exception:
-            pass  # Missing SDK/configuration also uses a complete, safe fallback.
+        except Exception as exc:
+            # Do not log exception text, which may include request details.
+            logger.warning('Gemini client initialization failed (type=%s)', type(exc).__name__)
         finally:
             if client is not None:
                 try:
